@@ -1,6 +1,7 @@
 """Live Gemini API adapter with bounded transient error retries."""
 
 import asyncio
+import logging
 import time
 from typing import Optional
 
@@ -15,6 +16,8 @@ from app.llm.prompts.intent_v1 import (
     PROMPT_VERSION,
     SYSTEM_INSTRUCTION,
 )
+
+logger = logging.getLogger("outcomeproof.llm.gemini")
 
 
 class GeminiLLMAdapter:
@@ -96,6 +99,8 @@ class GeminiLLMAdapter:
                     await asyncio.sleep(backoff)
                     continue
 
+                logger.warning(f"Gemini APIError (status code {e.code}) during intent extraction")
+                safe_msg = f"GeminiAPIError(code={e.code})" if e.code else "GeminiAPIError"
                 return LLMResponse(
                     content="",
                     provider="google",
@@ -103,7 +108,7 @@ class GeminiLLMAdapter:
                     prompt_version=self.prompt_version,
                     latency_ms=latency_ms,
                     status="rate_limited" if e.code == 429 else "failed",
-                    error_message=str(e),
+                    error_message=safe_msg,
                 )
 
             except Exception as e:
@@ -112,6 +117,12 @@ class GeminiLLMAdapter:
                 if attempt < self.max_retries:
                     await asyncio.sleep(0.5)
                     continue
+
+                logger.error(
+                    f"Unexpected error of type {type(e).__name__} invoking Gemini API",
+                    exc_info=True,
+                )
+                safe_msg = f"LLMProviderError({type(e).__name__})"
                 return LLMResponse(
                     content="",
                     provider="google",
@@ -119,7 +130,7 @@ class GeminiLLMAdapter:
                     prompt_version=self.prompt_version,
                     latency_ms=latency_ms,
                     status="failed",
-                    error_message=str(e),
+                    error_message=safe_msg,
                 )
 
         raise RuntimeError(f"Exceeded max retries for Gemini API: {last_error}")

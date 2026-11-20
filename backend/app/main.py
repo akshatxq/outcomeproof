@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes.events import router as events_router
 from app.api.routes.workflows import router as workflows_router
+from app.core.config import settings
 from app.core.errors import OutcomeProofError
 
 app = FastAPI(
@@ -15,10 +16,10 @@ app = FastAPI(
     description="Evidence-based agent outcome verification and failure recovery engine.",
 )
 
-# Configure CORS for local development and future React/Vite frontends
+# Configure CORS with explicit allowed origins for Vite frontend
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
