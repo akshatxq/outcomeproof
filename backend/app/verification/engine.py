@@ -1,7 +1,7 @@
 """Independent readback postcondition verification and non-transactional final sweep."""
 
 import uuid
-from typing import List, Tuple
+from typing import Dict, List, Tuple, Union
 from uuid import UUID
 
 import httpx
@@ -13,6 +13,7 @@ from app.db.models.operation import Operation
 from app.db.models.verification import VerificationResult
 from app.db.models.workflow import Workflow
 from app.operations.registry import registry
+from app.recovery.failpoints import check_failpoint
 from app.workers.fencing import transition_workflow_status
 
 
@@ -31,6 +32,8 @@ class VerificationEngine:
 
         # 1. External readback outside database transaction
         status, observed_state, evidence_ref = await spec.postcondition(op, client)
+
+        check_failpoint("before_verification_persisted")
 
         # 2. Persist evidence in a short transaction
         v_result = VerificationResult(
@@ -56,7 +59,7 @@ class VerificationEngine:
         workflow_id: UUID,
         worker_id: str,
         lease_generation: int,
-        client: httpx.AsyncClient,
+        client: Union[httpx.AsyncClient, Dict[str, httpx.AsyncClient]],
     ) -> WorkflowStatus:
         """Executes final verification sweep over all operations before allowing COMPLETED."""
         # Fetch current operations
@@ -70,7 +73,12 @@ class VerificationEngine:
         sweep_results: List[Tuple[Operation, VerificationStatus, dict, str]] = []
         for op in operations:
             spec = registry.get_spec(op.operation_type)
-            status, observed_state, evidence_ref = await spec.postcondition(op, client)
+            op_client = (
+                client.get(op.operation_type, next(iter(client.values())))
+                if isinstance(client, dict)
+                else client
+            )
+            status, observed_state, evidence_ref = await spec.postcondition(op, op_client)
             sweep_results.append((op, status, observed_state, evidence_ref))
 
         # 2. Persist fresh final sweep evidence
@@ -98,6 +106,8 @@ class VerificationEngine:
             op.verification_status = status
 
         db.commit()
+
+        check_failpoint("before_final_status_computation")
 
         # 3. Short Fenced CAS Transaction for final status decision
         if all_verified:

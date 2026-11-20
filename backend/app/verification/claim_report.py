@@ -44,6 +44,9 @@ def process_and_persist_claims(
     raw_claims_payload: List[Dict[str, Any]],
 ) -> List[AgentClaim]:
     """Evaluates agent claims against durable verification evidence and persists results."""
+    # Ensure idempotency across crash recovery retries: clear prior claims for this workflow
+    db.query(AgentClaim).filter_by(workflow_id=workflow.id).delete()
+
     known_aliases = {op.operation_alias: op for op in workflow.operations}
     persisted_claims = []
 

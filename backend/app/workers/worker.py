@@ -85,6 +85,13 @@ class Worker:
             self._heartbeat_thread.join(timeout=1.0)
         self._heartbeat_thread = None
 
+    def handle_simulated_crash(self) -> None:
+        """Simulates worker sudden death: stops heartbeat thread immediately
+        without touching PostgreSQL (no lease release, no status change in DB)."""
+        self._running = False
+        self._heartbeat_thread = None
+        self._current_job = None
+
     def complete_job(
         self, job: ClaimedJob, new_status: WorkflowStatus = WorkflowStatus.COMPLETED
     ) -> None:

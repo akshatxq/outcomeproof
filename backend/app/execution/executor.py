@@ -14,6 +14,7 @@ from app.mock_services.common.logging_utils import sanitize_headers
 from app.operations.registry import registry
 from app.operations.specs.order_status import OrderStatusOperationSpec
 from app.operations.specs.refund import RefundOperationSpec
+from app.recovery.failpoints import check_failpoint
 
 # Register default specs
 registry.register("refund_payment", RefundOperationSpec())
@@ -72,6 +73,8 @@ class OperationExecutor:
         # 4. Dispatch HTTP Call outside DB transaction
         status_code, response_body, outcome, error_msg = await spec.execute(op, client, fault=fault)
         finished_at = utc_now()
+
+        check_failpoint("after_response_received")
 
         # 5. Record attempt in separate short transaction
         attempt = OperationAttempt(

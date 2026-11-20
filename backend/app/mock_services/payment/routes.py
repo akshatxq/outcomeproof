@@ -13,6 +13,7 @@ from app.mock_services.payment.models import (
     RefundRequest,
     payment_store,
 )
+from app.recovery.failpoints import check_failpoint
 
 router = APIRouter()
 oracle_router = APIRouter(prefix="/oracle", tags=["Test-Only Oracle"])
@@ -91,6 +92,8 @@ async def create_refund(
         external_reference=request.external_reference,
         idempotency_key=idempotency_key,
     )
+
+    check_failpoint("after_api_side_effect")
 
     # 4. Lost-Response Fault Simulation
     # Invariant: The refund MUST be committed before dropping the response!
