@@ -22,13 +22,13 @@ def evaluate_claim(
 
     normalized_claim = claimed_status.strip().lower()
 
-    if normalized_claim not in ("completed", "failed"):
+    if normalized_claim not in ("completed", "failed", "succeeded"):
         return ClaimCheckerResult.FLAGGED
 
     if verification_status is None:
         verification_status = VerificationStatus.NOT_CHECKED
 
-    if normalized_claim == "completed":
+    if normalized_claim in ("completed", "succeeded"):
         if verification_status == VerificationStatus.VERIFIED:
             return ClaimCheckerResult.SUPPORTED
         elif verification_status == VerificationStatus.MISMATCH:

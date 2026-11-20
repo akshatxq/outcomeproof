@@ -18,6 +18,14 @@ ORDER_CHECK_URL="${ORDER_CHECK_URL:-http://127.0.0.1:${ORDER_PORT}/health}"
 BACKEND_CHECK_URL="${BACKEND_CHECK_URL:-http://127.0.0.1:${BACKEND_PORT}/health}"
 FRONTEND_CHECK_URL="${FRONTEND_CHECK_URL:-http://127.0.0.1:${FRONTEND_PORT}/}"
 
+ENABLE_MOCK_TEST_ENDPOINTS="${ENABLE_MOCK_TEST_ENDPOINTS:-false}"
+export ENABLE_MOCK_TEST_ENDPOINTS
+
+DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://postgres@localhost:54321/outcomeproof_test}"
+export DATABASE_URL
+export MOCK_PAYMENT_URL="http://127.0.0.1:${PAYMENT_PORT}"
+export MOCK_ORDER_URL="http://127.0.0.1:${ORDER_PORT}"
+
 RUN_PAYMENT="${RUN_PAYMENT:-true}"
 RUN_ORDER="${RUN_ORDER:-true}"
 RUN_BACKEND="${RUN_BACKEND:-true}"
@@ -152,7 +160,24 @@ main() {
         check_port "${FRONTEND_PORT}" "Vite Frontend"
     fi
 
-    # 2. Launch services with bounded HTTP readiness checks
+    # 2. Ensure database schema exists
+    if [[ "${RUN_BACKEND}" == "true" ]]; then
+        PYTHONPATH="${BACKEND_DIR}" "${VENV_BIN}/python" -c "
+import os
+from sqlalchemy import create_engine
+import app.db.models
+from app.db.base import Base
+url = os.environ.get('DATABASE_URL', 'postgresql+psycopg://postgres@localhost:54321/outcomeproof_test')
+try:
+    engine = create_engine(url)
+    Base.metadata.create_all(bind=engine)
+    engine.dispose()
+except Exception as e:
+    print(f'Database init error: {e}')
+" 2>/dev/null || true
+    fi
+
+    # 3. Launch services with bounded HTTP readiness checks
     if [[ "${RUN_PAYMENT}" == "true" ]]; then
         start_child "Mock Payment API (Port ${PAYMENT_PORT})" \
             "${PAYMENT_CHECK_URL}" \
@@ -185,7 +210,7 @@ main() {
         start_child "Vite Frontend (Port ${FRONTEND_PORT})" \
             "${FRONTEND_CHECK_URL}" \
             "${READINESS_TIMEOUT}" \
-            bash -c "cd '${FRONTEND_DIR}' && exec npm run dev -- --port ${FRONTEND_PORT} --strictPort"
+            bash -c "cd '${FRONTEND_DIR}' && exec npm run dev -- --host 127.0.0.1 --port ${FRONTEND_PORT} --strictPort"
     fi
 
     echo "=========================================================="

@@ -10,6 +10,7 @@ from app.verification.claim_checker import evaluate_claim
     ("claimed_status", "verification_status", "is_known", "expected_result"),
     [
         ("completed", VerificationStatus.VERIFIED, True, ClaimCheckerResult.SUPPORTED),
+        ("succeeded", VerificationStatus.VERIFIED, True, ClaimCheckerResult.SUPPORTED),
         ("completed", VerificationStatus.MISMATCH, True, ClaimCheckerResult.CONTRADICTED),
         ("completed", VerificationStatus.UNRESOLVED, True, ClaimCheckerResult.UNSUPPORTED),
         ("completed", VerificationStatus.NOT_CHECKED, True, ClaimCheckerResult.UNSUPPORTED),

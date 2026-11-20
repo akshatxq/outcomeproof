@@ -88,7 +88,11 @@ class WorkflowRunner:
             raw_claims = [
                 {
                     "operation_alias": obs["operation_alias"],
-                    "claimed_status": obs["execution_status"],
+                    "claimed_status": (
+                        "completed"
+                        if obs["execution_status"] == ExecutionStatus.SUCCEEDED.value
+                        else "failed"
+                    ),
                     "reason": f"Observed execution outcome: {obs['execution_status']}",
                 }
                 for obs in observations["execution_observations"]
