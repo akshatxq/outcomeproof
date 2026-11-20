@@ -40,6 +40,7 @@ def test_alembic_migrations_upgrade_and_downgrade():
             "agent_claims",
             "llm_calls",
             "audit_events",
+            "client_idempotency",
         }
         assert expected_tables.issubset(table_names), (
             f"Missing tables: {expected_tables - table_names}"

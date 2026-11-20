@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import OutcomeProofError
 from app.db.base import utc_now
+from app.db.models.audit import AuditEvent
 from app.db.models.enums import WorkflowStatus
 from app.db.models.workflow import Workflow
 
@@ -72,6 +73,18 @@ def claim_next_job(
     workflow.lease_expires_at = new_expires_at
     workflow.heartbeat_at = current_time
     workflow.updated_at = current_time
+
+    # Append audit event in same transaction while row lock is held
+    event = AuditEvent(
+        workflow_id=workflow.id,
+        event_type="workflow_claimed",
+        details={
+            "worker_id": worker_id,
+            "lease_generation": new_generation,
+        },
+        created_at=current_time,
+    )
+    db.add(event)
 
     db.commit()
 

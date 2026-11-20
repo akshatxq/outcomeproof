@@ -3,6 +3,7 @@
 from app.db.models.attempt import OperationAttempt
 from app.db.models.audit import AuditEvent
 from app.db.models.claim import AgentClaim
+from app.db.models.client_idempotency import ClientIdempotency
 from app.db.models.enums import (
     ClaimCheckerResult,
     ExecutionStatus,
@@ -26,4 +27,5 @@ __all__ = [
     "AgentClaim",
     "LLMCall",
     "AuditEvent",
+    "ClientIdempotency",
 ]

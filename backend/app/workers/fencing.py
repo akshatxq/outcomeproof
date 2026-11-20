@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import OutcomeProofError
 from app.db.base import utc_now
+from app.db.models.audit import AuditEvent
 from app.db.models.enums import WorkflowStatus
 from app.db.models.workflow import Workflow
 
@@ -66,4 +67,18 @@ def transition_workflow_status(
             f"Worker {worker_id} with generation {lease_generation} is stale or superseded."
         )
 
+    # Append audit event in same transaction while row lock is held
+    event = AuditEvent(
+        workflow_id=workflow_id,
+        event_type="workflow_status_changed",
+        details={
+            "from_status": expected_status.value,
+            "to_status": new_status.value,
+            "worker_id": worker_id,
+            "lease_generation": lease_generation,
+            "failure_reason": failure_reason,
+        },
+        created_at=current_time,
+    )
+    db.add(event)
     db.commit()

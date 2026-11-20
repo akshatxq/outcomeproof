@@ -8,8 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.db.base import utc_now
 from app.db.models.attempt import OperationAttempt
+from app.db.models.audit import AuditEvent
 from app.db.models.enums import ExecutionStatus, VerificationStatus
 from app.db.models.operation import Operation
+from app.db.models.workflow import Workflow
 from app.mock_services.common.logging_utils import sanitize_headers
 from app.operations.registry import registry
 from app.operations.specs.order_status import OrderStatusOperationSpec
@@ -64,10 +66,22 @@ class OperationExecutor:
         # 2. Prepare baseline snapshot in a short transaction
         await OperationExecutor.prepare_preconditions_and_baseline(db, op, client)
 
-        # 3. Mark operation IN_PROGRESS
+        # 3. Mark operation IN_PROGRESS under workflow row lock
+        db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
         op.execution_status = ExecutionStatus.IN_PROGRESS
         attempt_no = len(op.attempts) + 1
         started_at = utc_now()
+        start_event = AuditEvent(
+            workflow_id=op.workflow_id,
+            event_type="operation_started",
+            details={
+                "operation_alias": op.operation_alias,
+                "step_key": op.step_key,
+                "attempt_no": attempt_no,
+            },
+            created_at=started_at,
+        )
+        db.add(start_event)
         db.commit()
 
         # 4. Dispatch HTTP Call outside DB transaction
@@ -76,7 +90,8 @@ class OperationExecutor:
 
         check_failpoint("after_response_received")
 
-        # 5. Record attempt in separate short transaction
+        # 5. Record attempt and evaluate outcome in short transaction under workflow row lock
+        db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
         attempt = OperationAttempt(
             id=uuid.uuid4(),
             operation_id=op.id,
@@ -104,10 +119,24 @@ class OperationExecutor:
             db.commit()
 
             existing_effect = await spec.find_existing_effect(op, client)
+            db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
             if existing_effect:
                 # Invariant: Reconciliation sets execution success, NOT verification success
                 op.execution_status = ExecutionStatus.SUCCEEDED
                 if "refund_id" in existing_effect:
                     op.external_resource_id = existing_effect["refund_id"]
 
+        finish_event = AuditEvent(
+            workflow_id=op.workflow_id,
+            event_type="operation_executed",
+            details={
+                "operation_alias": op.operation_alias,
+                "step_key": op.step_key,
+                "execution_status": op.execution_status.value,
+                "outcome": outcome,
+                "attempt_no": attempt_no,
+            },
+            created_at=finished_at,
+        )
+        db.add(finish_event)
         db.commit()

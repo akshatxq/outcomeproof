@@ -8,6 +8,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.db.base import utc_now
+from app.db.models.audit import AuditEvent
 from app.db.models.enums import VerificationStatus, WorkflowStatus
 from app.db.models.operation import Operation
 from app.db.models.verification import VerificationResult
@@ -35,7 +36,8 @@ class VerificationEngine:
 
         check_failpoint("before_verification_persisted")
 
-        # 2. Persist evidence in a short transaction
+        # 2. Persist evidence in a short transaction under workflow row lock
+        db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
         v_result = VerificationResult(
             id=uuid.uuid4(),
             operation_id=op.id,
@@ -49,6 +51,18 @@ class VerificationEngine:
         )
         db.add(v_result)
         op.verification_status = status
+        v_event = AuditEvent(
+            workflow_id=op.workflow_id,
+            event_type="operation_verified",
+            details={
+                "operation_alias": op.operation_alias,
+                "step_key": op.step_key,
+                "verification_status": status.value,
+                "is_final_sweep": is_final_sweep,
+            },
+            created_at=utc_now(),
+        )
+        db.add(v_event)
         db.commit()
 
         return status
