@@ -1,0 +1,110 @@
+"""Durable operation execution, attempt logging, and reconciliation engine."""
+
+import uuid
+from typing import Optional
+
+import httpx
+from sqlalchemy.orm import Session
+
+from app.db.base import utc_now
+from app.db.models.attempt import OperationAttempt
+from app.db.models.enums import ExecutionStatus, VerificationStatus
+from app.db.models.operation import Operation
+from app.mock_services.common.logging_utils import sanitize_headers
+from app.operations.registry import registry
+from app.operations.specs.order_status import OrderStatusOperationSpec
+from app.operations.specs.refund import RefundOperationSpec
+
+# Register default specs
+registry.register("refund_payment", RefundOperationSpec())
+registry.register("update_order_status", OrderStatusOperationSpec())
+
+
+class OperationExecutor:
+    """Executes operations durably, capturing pre-call snapshots and reconciling failures."""
+
+    @staticmethod
+    async def prepare_preconditions_and_baseline(
+        db: Session,
+        op: Operation,
+        client: httpx.AsyncClient,
+    ) -> bool:
+        """Runs spec precondition and captures baseline snapshot before execution."""
+        spec = registry.get_spec(op.operation_type)
+        if not await spec.precondition(op, client):
+            return False
+
+        # Capture pre-call baseline for refunds
+        if op.operation_type == "refund_payment" and not op.baseline_snapshot:
+            payment_id = op.arguments["payment_id"]
+            resp = await client.get(
+                f"{RefundOperationSpec().payment_api_url}/payments/{payment_id}/refunds"
+            )
+            existing_ids = [r["refund_id"] for r in resp.json()] if resp.status_code == 200 else []
+            op.baseline_snapshot = {"refund_ids": existing_ids}
+            db.commit()
+
+        return True
+
+    @staticmethod
+    async def execute_step(
+        db: Session,
+        op: Operation,
+        client: httpx.AsyncClient,
+        fault: Optional[str] = None,
+    ) -> None:
+        """Executes an operation attempt, logs metadata, and reconciles timeouts."""
+        # 1. Skip if already verified (partial recovery invariant)
+        if op.verification_status == VerificationStatus.VERIFIED:
+            return
+
+        spec = registry.get_spec(op.operation_type)
+
+        # 2. Prepare baseline snapshot in a short transaction
+        await OperationExecutor.prepare_preconditions_and_baseline(db, op, client)
+
+        # 3. Mark operation IN_PROGRESS
+        op.execution_status = ExecutionStatus.IN_PROGRESS
+        attempt_no = len(op.attempts) + 1
+        started_at = utc_now()
+        db.commit()
+
+        # 4. Dispatch HTTP Call outside DB transaction
+        status_code, response_body, outcome, error_msg = await spec.execute(op, client, fault=fault)
+        finished_at = utc_now()
+
+        # 5. Record attempt in separate short transaction
+        attempt = OperationAttempt(
+            id=uuid.uuid4(),
+            operation_id=op.id,
+            attempt_no=attempt_no,
+            request_url=f"/{op.operation_type}",
+            request_headers=sanitize_headers({"Idempotency-Key": op.idempotency_key}),
+            request_body=op.arguments,
+            response_status=status_code,
+            response_body=response_body,
+            outcome=outcome,
+            error_message=error_msg,
+            started_at=started_at,
+            finished_at=finished_at,
+        )
+        db.add(attempt)
+
+        # 6. Evaluate execution outcome vs ambiguity
+        if outcome == "response_received" and status_code in (200, 201):
+            op.execution_status = ExecutionStatus.SUCCEEDED
+            if response_body and "refund_id" in response_body:
+                op.external_resource_id = response_body["refund_id"]
+        else:
+            # Ambiguous outcome or timeout: mark UNKNOWN and attempt reconciliation
+            op.execution_status = ExecutionStatus.UNKNOWN
+            db.commit()
+
+            existing_effect = await spec.find_existing_effect(op, client)
+            if existing_effect:
+                # Invariant: Reconciliation sets execution success, NOT verification success
+                op.execution_status = ExecutionStatus.SUCCEEDED
+                if "refund_id" in existing_effect:
+                    op.external_resource_id = existing_effect["refund_id"]
+
+        db.commit()

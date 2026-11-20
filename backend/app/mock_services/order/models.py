@@ -1,7 +1,7 @@
 """Order service in-memory models and data store."""
 
 import threading
-from typing import Dict
+from typing import Dict, Optional
 
 from pydantic import BaseModel, Field
 
@@ -12,10 +12,13 @@ class OrderRecord(BaseModel):
     amount: float
     currency: str
     status: str  # "delivered", "refunded", "cancelled"
+    external_reference: Optional[str] = None
+    idempotency_key: Optional[str] = None
 
 
 class UpdateOrderStatusRequest(BaseModel):
     status: str = Field(description="Target order status (e.g. 'refunded')")
+    external_reference: Optional[str] = Field(None, description="Logical operation reference")
 
 
 class OrderStore:

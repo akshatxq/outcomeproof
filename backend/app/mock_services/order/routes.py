@@ -1,6 +1,9 @@
 """Routes for standalone Mock Order API."""
 
-from fastapi import APIRouter, HTTPException, status
+import asyncio
+from typing import Optional
+
+from fastapi import APIRouter, Header, HTTPException, status
 
 from app.mock_services.order.models import OrderRecord, UpdateOrderStatusRequest, order_store
 
@@ -22,8 +25,13 @@ def get_order(order_id: str):
 
 
 @router.patch("/orders/{order_id}/status", response_model=OrderRecord)
-def update_order_status(order_id: str, request: UpdateOrderStatusRequest):
-    """Update order status (e.g. from 'delivered' to 'refunded')."""
+async def update_order_status(
+    order_id: str,
+    request: UpdateOrderStatusRequest,
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
+    x_mock_fault: Optional[str] = Header(None, alias="X-Mock-Fault"),
+):
+    """Update order status with logical operation reference and fault injection."""
     with order_store._lock:
         order = order_store.orders.get(order_id)
         if not order:
@@ -32,7 +40,15 @@ def update_order_status(order_id: str, request: UpdateOrderStatusRequest):
                 detail=f"Order '{order_id}' not found.",
             )
         order.status = request.status
-        return order
+        if request.external_reference:
+            order.external_reference = request.external_reference
+        if idempotency_key:
+            order.idempotency_key = idempotency_key
+
+    if x_mock_fault == "lost-response":
+        await asyncio.sleep(5.0)
+
+    return order
 
 
 # ==============================================================================
