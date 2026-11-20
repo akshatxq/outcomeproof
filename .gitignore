@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 # Environment variables and secrets
 .env
 .env.*
@@ -26,4 +25,5 @@ coverage/
 # Logs and temporary files
 *.log
 .tmp/
-EOF
+*.sqlite3
+*.db
