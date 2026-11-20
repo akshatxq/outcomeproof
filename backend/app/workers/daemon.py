@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import logging
+import os
 import signal
 from typing import Optional
 
@@ -151,7 +152,15 @@ class WorkerDaemon:
 
 
 def main():
-    daemon = WorkerDaemon()
+    poll_interval = float(os.getenv("WORKER_POLL_INTERVAL", "1.0"))
+    lease_duration = int(os.getenv("WORKER_LEASE_DURATION", "15"))
+    heartbeat_interval = int(os.getenv("WORKER_HEARTBEAT_INTERVAL", "3"))
+
+    daemon = WorkerDaemon(
+        poll_interval_seconds=poll_interval,
+        lease_duration_seconds=lease_duration,
+        heartbeat_interval_seconds=heartbeat_interval,
+    )
 
     def _sig_handler(sig, frame):
         daemon.request_shutdown(sig, frame)

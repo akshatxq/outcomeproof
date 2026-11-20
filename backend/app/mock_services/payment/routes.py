@@ -5,8 +5,15 @@ import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, Header, HTTPException, Response, status
+from pydantic import BaseModel
 
-from app.mock_services.common.faults import MockFaultType, get_active_fault
+from app.mock_services.common.faults import (
+    FaultConfig,
+    MockFaultType,
+    get_active_fault,
+    reset_faults,
+    set_active_fault,
+)
 from app.mock_services.payment.models import (
     PaymentRecord,
     RefundRecord,
@@ -98,8 +105,9 @@ async def create_refund(
     # 4. Lost-Response Fault Simulation
     # Invariant: The refund MUST be committed before dropping the response!
     if fault_type == MockFaultType.LOST_RESPONSE:
-        # Induce server delay far exceeding standard client timeout (e.g. 5 seconds)
-        await asyncio.sleep(5.0)
+        # Induce server delay exceeding client timeout (e.g. 6.0 seconds)
+        delay = get_active_fault().latency_seconds or 6.0
+        await asyncio.sleep(delay)
 
     return Response(
         content=body_dict["content"],
@@ -137,8 +145,50 @@ def oracle_get_refund(refund_id: str):
         return refund
 
 
+class SeedPaymentRequest(BaseModel):
+    payment_id: str
+    amount: float = 50.0
+    currency: str = "USD"
+    status: str = "captured"
+
+
+@test_control_router.post("/seed")
+def test_control_seed(req: SeedPaymentRequest):
+    """Seeds a custom payment record for test isolation."""
+    payment_store.payments[req.payment_id] = PaymentRecord(
+        payment_id=req.payment_id,
+        amount=req.amount,
+        currency=req.currency,
+        status=req.status,
+        refund_ids=[],
+    )
+    return {"status": "seeded", "payment_id": req.payment_id}
+
+
+class FaultRequest(RefundRequest.__base__):
+    fault_type: str = "none"
+    latency_seconds: float = 0.0
+    target_payment_id: Optional[str] = None
+    target_order_id: Optional[str] = None
+
+
+@test_control_router.post("/fault")
+def test_control_set_fault(req: FaultRequest):
+    """Sets active fault mode across process boundaries."""
+    set_active_fault(
+        FaultConfig(
+            fault_type=MockFaultType(req.fault_type),
+            latency_seconds=req.latency_seconds,
+            target_payment_id=req.target_payment_id,
+            target_order_id=req.target_order_id,
+        )
+    )
+    return {"status": "fault_set", "fault": req.fault_type}
+
+
 @test_control_router.post("/reset")
 def test_control_reset():
-    """Resets storage and idempotency tables between tests."""
+    """Resets storage, idempotency tables, and faults between tests."""
     payment_store.reset()
+    reset_faults()
     return {"status": "reset_successful"}

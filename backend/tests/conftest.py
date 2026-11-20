@@ -16,6 +16,9 @@ from sqlalchemy.orm import Session, sessionmaker
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+# Explicitly enable test endpoints for in-process test fixtures
+os.environ.setdefault("ENABLE_MOCK_TEST_ENDPOINTS", "true")
+
 from app.db.base import Base
 from app.mock_services.order.app import order_app
 from app.mock_services.order.models import order_store

@@ -14,6 +14,7 @@ class MockFaultType(str, Enum):
     PHANTOM_SUCCESS = "phantom-success"  # Returns HTTP 200, but side effect NOT committed
     CONNECTION_ERROR = "connection-error"
     LATENCY_SPIKE = "latency-spike"
+    INTERNAL_ERROR = "internal-error"
 
 
 class FaultConfig(BaseModel):

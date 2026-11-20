@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import utc_now
 from app.db.models.audit import AuditEvent
-from app.db.models.enums import VerificationStatus, WorkflowStatus
+from app.db.models.enums import ExecutionStatus, VerificationStatus, WorkflowStatus
 from app.db.models.operation import Operation
 from app.db.models.verification import VerificationResult
 from app.db.models.workflow import Workflow
@@ -32,7 +32,12 @@ class VerificationEngine:
         spec = registry.get_spec(op.operation_type)
 
         # 1. External readback outside database transaction
-        status, observed_state, evidence_ref = await spec.postcondition(op, client)
+        if op.execution_status != ExecutionStatus.SUCCEEDED:
+            status = VerificationStatus.UNRESOLVED
+            observed_state = {"error": "Execution incomplete or failed"}
+            evidence_ref = ""
+        else:
+            status, observed_state, evidence_ref = await spec.postcondition(op, client)
 
         check_failpoint("before_verification_persisted")
 
@@ -86,13 +91,18 @@ class VerificationEngine:
         # 1. Non-transactional external readbacks
         sweep_results: List[Tuple[Operation, VerificationStatus, dict, str]] = []
         for op in operations:
-            spec = registry.get_spec(op.operation_type)
-            op_client = (
-                client.get(op.operation_type, next(iter(client.values())))
-                if isinstance(client, dict)
-                else client
-            )
-            status, observed_state, evidence_ref = await spec.postcondition(op, op_client)
+            if op.execution_status != ExecutionStatus.SUCCEEDED:
+                status = VerificationStatus.UNRESOLVED
+                observed_state = {"error": "Execution incomplete or failed"}
+                evidence_ref = ""
+            else:
+                spec = registry.get_spec(op.operation_type)
+                op_client = (
+                    client.get(op.operation_type, next(iter(client.values())))
+                    if isinstance(client, dict)
+                    else client
+                )
+                status, observed_state, evidence_ref = await spec.postcondition(op, op_client)
             sweep_results.append((op, status, observed_state, evidence_ref))
 
         # 2. Persist fresh final sweep evidence

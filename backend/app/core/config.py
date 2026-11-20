@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # Mock Service URLs
     MOCK_PAYMENT_URL: str = "http://localhost:8010"
     MOCK_ORDER_URL: str = "http://localhost:8011"
+    ENABLE_MOCK_TEST_ENDPOINTS: bool = False
 
     # Gemini LLM Settings (M2+)
     GEMINI_API_KEY: Optional[str] = None
