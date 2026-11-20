@@ -3,7 +3,6 @@ name = "outcomeproof"
 version = "0.1.0"
 description = "Evidence-Based Agent Outcome Verification and Ambiguous Failure Recovery"
 authors = [{ name = "OutcomeProof Team" }]
-readme = "README.md"
 requires-python = ">=3.11, <3.13"
 dependencies = [
     "fastapi>=0.115.0",
