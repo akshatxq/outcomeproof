@@ -1,10 +1,12 @@
 """Global test configuration and fixtures."""
 
 import os
+import socket
 import sys
 import threading
 import time
 
+import httpx
 import pytest
 import uvicorn
 from httpx import ASGITransport, AsyncClient
@@ -19,7 +21,6 @@ from app.mock_services.order.app import order_app
 from app.mock_services.order.models import order_store
 from app.mock_services.payment.app import payment_app
 from app.mock_services.payment.models import payment_store
-from app.mock_services.payment.routes import idempotency_store
 
 
 @pytest.fixture(scope="session")
@@ -53,11 +54,9 @@ def db_session(test_engine) -> Session:
 def reset_mock_services():
     """Resets in-memory stores between every test."""
     payment_store.reset()
-    idempotency_store.clear()
     order_store.reset()
     yield
     payment_store.reset()
-    idempotency_store.clear()
     order_store.reset()
 
 
@@ -88,28 +87,28 @@ class UvicornTestServer(uvicorn.Server):
         pass
 
 
-@pytest.fixture(scope="session")
-def live_payment_server_url():
-    """Spins up a real live Uvicorn HTTP server on 127.0.0.1:8019 for network testing."""
-    config = uvicorn.Config(
-        app=payment_app,
-        host="127.0.0.1",
-        port=8019,
-        log_level="error",
-    )
+@pytest.fixture(scope="module")
+def live_payment_tcp_server():
+    """Spins up a real live Uvicorn HTTP server on a local TCP port for network testing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    config = uvicorn.Config(payment_app, host="127.0.0.1", port=port, log_level="error")
     server = UvicornTestServer(config=config)
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
 
-    # Wait for server to bind and accept connections
-    time.sleep(0.5)
-    yield "http://127.0.0.1:8019"
+    url = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            with httpx.Client() as client:
+                resp = client.get(f"{url}/payments/PAY-101", timeout=0.5)
+                if resp.status_code == 200:
+                    break
+        except Exception:
+            time.sleep(0.05)
+
+    yield url
     server.should_exit = True
-    thread.join(timeout=1.0)
-
-
-@pytest.fixture
-async def live_payment_client(live_payment_server_url) -> AsyncClient:
-    """Real HTTP client communicating over TCP to the live payment server."""
-    async with AsyncClient(base_url=live_payment_server_url) as client:
-        yield client
+    thread.join(timeout=2.0)

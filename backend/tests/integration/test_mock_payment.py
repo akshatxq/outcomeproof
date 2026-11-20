@@ -194,3 +194,146 @@ async def test_phantom_success_fault_simulation(payment_client):
     assert oracle_resp.status_code == 200
     committed_refunds = oracle_resp.json()
     assert len(committed_refunds) == 0, "Phantom success must not persist refunds to oracle!"
+
+
+# ==============================================================================
+# AUDIT REGRESSION TESTS
+# ==============================================================================
+
+
+@pytest.mark.asyncio
+async def test_concurrent_identical_requests_same_idempotency_key(payment_client):
+    """Regression Test 1: Simultaneous requests with same key produce exactly one refund."""
+    payload = {
+        "amount": 50.00,
+        "currency": "USD",
+        "external_reference": "ref_concurrent_same",
+    }
+    headers = {"Idempotency-Key": "idem_concurrent_same"}
+
+    # Issue 5 simultaneous requests with identical payload and key
+    tasks = [
+        payment_client.post("/payments/PAY-101/refunds", json=payload, headers=headers)
+        for _ in range(5)
+    ]
+    responses = await asyncio.gather(*tasks)
+
+    # All responses must succeed
+    status_codes = [r.status_code for r in responses]
+    assert all(code == 201 for code in status_codes)
+
+    # All responses must return the identical refund_id
+    refund_ids = {r.json()["refund_id"] for r in responses}
+    assert len(refund_ids) == 1, f"Multiple refund IDs generated: {refund_ids}"
+
+    # Oracle must verify that exactly 1 refund was committed
+    oracle_resp = await payment_client.get("/oracle/payments/PAY-101/refunds")
+    assert oracle_resp.status_code == 200
+    committed_refunds = oracle_resp.json()
+    assert len(committed_refunds) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_different_keys_over_refund(payment_client):
+    """Regression Test 2: Concurrent requests with different keys never exceed balance."""
+    # PAY-101 has $50.00 balance. Request A = $35.00, Request B = $35.00
+    payload_a = {"amount": 35.00, "currency": "USD", "external_reference": "ref_over_a"}
+    payload_b = {"amount": 35.00, "currency": "USD", "external_reference": "ref_over_b"}
+
+    tasks = [
+        payment_client.post(
+            "/payments/PAY-101/refunds",
+            json=payload_a,
+            headers={"Idempotency-Key": "key_over_a"},
+        ),
+        payment_client.post(
+            "/payments/PAY-101/refunds",
+            json=payload_b,
+            headers={"Idempotency-Key": "key_over_b"},
+        ),
+    ]
+    responses = await asyncio.gather(*tasks)
+
+    status_codes = sorted([r.status_code for r in responses])
+    # Exactly one must succeed (201) and one must be rejected (400)
+    assert status_codes == [201, 400]
+
+    # The rejected response must clearly state balance exceeded
+    err_resp = next(r for r in responses if r.status_code == 400)
+    assert "exceeds refundable balance" in err_resp.json()["detail"]
+
+    # Oracle verifies total committed is $35.00 (not $70.00)
+    oracle_resp = await payment_client.get("/oracle/payments/PAY-101/refunds")
+    assert oracle_resp.status_code == 200
+    committed = oracle_resp.json()
+    assert len(committed) == 1
+    assert committed[0]["amount"] == 35.00
+
+
+@pytest.mark.asyncio
+async def test_retry_after_failed_request(payment_client):
+    """Regression Test 3: Failed request does not leave key permanently locked."""
+    invalid_payload = {
+        "amount": 999.00,  # Exceeds $50.00 balance
+        "currency": "USD",
+        "external_reference": "ref_failed_attempt",
+    }
+    headers = {"Idempotency-Key": "key_retry_after_fail"}
+
+    # 1. First attempt fails validation
+    resp1 = await payment_client.post(
+        "/payments/PAY-101/refunds",
+        json=invalid_payload,
+        headers=headers,
+    )
+    assert resp1.status_code == 400
+
+    # 2. Key is not locked: Corrected retry with same key succeeds
+    valid_payload = {
+        "amount": 50.00,
+        "currency": "USD",
+        "external_reference": "ref_failed_attempt",
+    }
+    resp2 = await payment_client.post(
+        "/payments/PAY-101/refunds",
+        json=valid_payload,
+        headers=headers,
+    )
+    assert resp2.status_code == 201
+    assert resp2.json()["amount"] == 50.00
+
+    # Oracle verifies committed refund
+    oracle_resp = await payment_client.get("/oracle/payments/PAY-101/refunds")
+    assert len(oracle_resp.json()) == 1
+
+
+@pytest.mark.asyncio
+async def test_real_http_lost_response_fault(live_payment_tcp_server):
+    """Regression Test 4: Real HTTP over local TCP port with lost-response timeout."""
+    async with httpx.AsyncClient(base_url=live_payment_tcp_server) as client:
+        payload = {
+            "amount": 50.00,
+            "currency": "USD",
+            "external_reference": "ref_real_tcp_lost",
+        }
+        headers = {
+            "Idempotency-Key": "idem_real_tcp_lost",
+            "X-Mock-Fault": "lost-response",
+        }
+
+        # Client times out over real network socket
+        with pytest.raises((httpx.TimeoutException, TimeoutError)):
+            await client.post(
+                "/payments/PAY-101/refunds",
+                json=payload,
+                headers=headers,
+                timeout=0.2,
+            )
+
+        # Independent oracle readback confirms refund committed on server
+        oracle_resp = await client.get("/oracle/payments/PAY-101/refunds")
+        assert oracle_resp.status_code == 200
+        committed = oracle_resp.json()
+        assert len(committed) == 1
+        assert committed[0]["external_reference"] == "ref_real_tcp_lost"
+        assert committed[0]["amount"] == 50.00
