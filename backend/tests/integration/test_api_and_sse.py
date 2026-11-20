@@ -1,5 +1,6 @@
 """Integration tests for User-Facing REST API, Client Idempotency, and SSE Streaming."""
 
+import os
 import uuid
 from datetime import timedelta
 
@@ -9,6 +10,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.api.routes.workflows import get_order_service_client
+from app.core.config import settings
 from app.db.base import Base, utc_now
 from app.db.models.audit import AuditEvent
 from app.db.models.enums import WorkflowStatus
@@ -19,7 +21,7 @@ from app.mock_services.order.app import order_app
 from app.mock_services.order.models import order_store
 from app.mock_services.payment.models import payment_store
 
-PG_TEST_URL = "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test"
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="module")

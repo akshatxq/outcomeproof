@@ -12,21 +12,28 @@ import app.db.models  # noqa: F401
 from app.core.config import settings
 from app.db.base import Base
 
-config = context.config
+config = getattr(context, "config", None)
 
-if config.config_file_name is not None:
+if config is not None and config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
 
 
-def get_url():
-    # 1. Config option passed programmatically or via alembic.ini
-    url = config.get_main_option("sqlalchemy.url")
-    if url:
-        return url
-    # 2. Environment variable or fallback
-    return os.getenv("DATABASE_URL", settings.DATABASE_URL)
+def get_url() -> str:
+    # 1. Explicit DATABASE_URL from environment
+    env_url = os.getenv("DATABASE_URL")
+    if env_url:
+        return env_url
+    # 2. Config option if programmatically set (e.g. test runner)
+    if config is not None:
+        cfg_url = config.get_main_option("sqlalchemy.url")
+        if cfg_url:
+            return cfg_url
+    # 3. Application configured DATABASE_URL from settings
+    if getattr(settings, "DATABASE_URL", None):
+        return settings.DATABASE_URL
+    return ""
 
 
 def run_migrations_offline() -> None:
@@ -66,7 +73,11 @@ def run_migrations_online() -> None:
             context.run_migrations()
 
 
-if context.is_offline_mode():
-    run_migrations_offline()
-else:
-    run_migrations_online()
+try:
+    if context.is_offline_mode():
+        run_migrations_offline()
+    else:
+        run_migrations_online()
+except NameError:
+    # Executed outside Alembic runtime (e.g. imported during test inspection)
+    pass

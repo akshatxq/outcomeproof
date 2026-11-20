@@ -1,11 +1,13 @@
 """Integration tests for execution, ambiguity reconciliation, phantom success, sweep."""
 
+import os
 import uuid
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import settings
 from app.db.base import Base
 from app.db.models.enums import ExecutionStatus, VerificationStatus, WorkflowStatus
 from app.db.models.operation import Operation
@@ -17,7 +19,7 @@ from app.verification.claim_report import compile_execution_observations, proces
 from app.verification.engine import VerificationEngine
 from app.workers.fencing import FencingError
 
-PG_TEST_URL = "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test"
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="module")

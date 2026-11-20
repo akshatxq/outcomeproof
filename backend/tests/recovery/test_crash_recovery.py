@@ -1,5 +1,6 @@
 """Milestone 5 Crash Recovery and Fault-Injection Tests."""
 
+import os
 import uuid
 from datetime import timedelta
 
@@ -7,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import settings
 from app.core.errors import SimulatedCrash
 from app.db.base import Base, utc_now
 from app.db.models.enums import VerificationStatus, WorkflowStatus
@@ -20,7 +22,7 @@ from app.workers.fencing import FencingError, transition_workflow_status
 from app.workers.queue import claim_next_job
 from app.workers.worker import Worker
 
-PG_TEST_URL = "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test"
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="module")

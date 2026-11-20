@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof"
     )
-    TEST_DATABASE_URL: Optional[str] = None
+    TEST_DATABASE_URL: str = (
+        "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof_test"
+    )
 
     # Mock Service URLs
     MOCK_PAYMENT_URL: str = "http://localhost:8010"
@@ -74,6 +76,20 @@ class Settings(BaseSettings):
             parsed_origins.append(normalized)
 
         return parsed_origins
+
+    @model_validator(mode="after")
+    def validate_database_urls(self) -> "Settings":
+        """Ensures TEST_DATABASE_URL and DATABASE_URL are distinct to prevent data loss."""
+        if (
+            self.ENVIRONMENT != EnvironmentType.TESTING
+            and self.DATABASE_URL == self.TEST_DATABASE_URL
+        ):
+            if "test" in self.DATABASE_URL.lower():
+                return self
+            raise ValueError(
+                "TEST_DATABASE_URL must be distinct from DATABASE_URL to prevent test data wiping."
+            )
+        return self
 
     @model_validator(mode="after")
     def validate_production_configuration(self) -> "Settings":

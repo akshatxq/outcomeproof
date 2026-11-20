@@ -8,6 +8,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import settings
 from app.core.errors import SimulatedCrash
 from app.db.base import Base
 from app.db.models.enums import WorkflowStatus
@@ -18,7 +19,7 @@ from app.mock_services.payment.models import payment_store
 from app.recovery.failpoints import failpoint
 from app.workers.daemon import WorkerDaemon
 
-PG_TEST_URL = "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test"
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="module")

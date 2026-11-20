@@ -8,16 +8,14 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import settings
 from app.db.base import Base, utc_now
 from app.db.models.enums import WorkflowStatus
 from app.db.models.workflow import Workflow
 from app.workers.fencing import FencingError, transition_workflow_status
 from app.workers.queue import LeaseLostError, claim_next_job, renew_heartbeat
 
-PG_TEST_URL = os.getenv(
-    "TEST_DATABASE_URL",
-    "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test",
-)
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 @pytest.fixture(scope="module")

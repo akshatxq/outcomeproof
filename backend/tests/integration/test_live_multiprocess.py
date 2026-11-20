@@ -23,14 +23,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.config import settings
 from app.db.base import Base
 from app.db.models.enums import VerificationStatus, WorkflowStatus
 from app.db.models.workflow import Workflow
 
-PG_TEST_URL = os.getenv(
-    "TEST_DATABASE_URL",
-    "postgresql+psycopg://postgres@localhost:54321/outcomeproof_test",
-)
+PG_TEST_URL = os.environ.get("TEST_DATABASE_URL", settings.TEST_DATABASE_URL)
 
 
 def _get_free_port() -> int:
@@ -222,6 +220,7 @@ def live_stack():
     session_factory = sessionmaker(bind=engine, autocommit=False, autoflush=False)
 
     env_base = os.environ.copy()
+    env_base["ENVIRONMENT"] = "testing"
     env_base["DATABASE_URL"] = PG_TEST_URL
     env_base["MOCK_PAYMENT_URL"] = f"http://127.0.0.1:{payment_port}"
     env_base["MOCK_ORDER_URL"] = f"http://127.0.0.1:{order_port}"
