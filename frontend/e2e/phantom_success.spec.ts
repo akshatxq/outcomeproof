@@ -81,5 +81,9 @@ test.describe('OutcomeProof Phantom Success E2E', () => {
     expect(oracleResp.ok()).toBeTruthy();
     const refunds = await oracleResp.json();
     expect(refunds).toHaveLength(0);
+
+    // 11. Assert failed terminal workflow displays 'Stream ended', not 'Disconnected'
+    await expect(page.getByText('Stream ended')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Disconnected')).not.toBeVisible();
   });
 });

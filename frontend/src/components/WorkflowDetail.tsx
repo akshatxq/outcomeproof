@@ -153,7 +153,12 @@ export const WorkflowDetail: React.FC<WorkflowDetailProps> = ({ workflowId, onBa
 
   const sColor = STATUS_COLORS[workflow.workflow_status] || { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' };
   const canResume = workflow.workflow_status === 'NEEDS_ATTENTION';
-  const sseInd = SSE_INDICATORS[sseStatus] || SSE_INDICATORS.idle;
+  const isWorkflowTerminal =
+    isTerminal || workflow.workflow_status === 'COMPLETED' || workflow.workflow_status === 'FAILED';
+  const sseInd =
+    sseStatus === 'closed' && isWorkflowTerminal
+      ? { color: '#94a3b8', label: 'Stream ended' }
+      : SSE_INDICATORS[sseStatus] || SSE_INDICATORS.idle;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>

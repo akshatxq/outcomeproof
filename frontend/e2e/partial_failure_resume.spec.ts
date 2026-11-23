@@ -130,5 +130,84 @@ test.describe('OutcomeProof Partial Failure and Resume E2E', () => {
     expect(refundsAfter).toHaveLength(1);
     expect(refundsAfter[0].amount).toBe(60.0);
     expect(refundsAfter[0].refund_id).toBe(refundsBefore[0].refund_id);
+
+    // 17. Assert terminal SSE stream status displays 'Stream ended', not 'Disconnected'
+    await expect(page.getByText('Stream ended')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Disconnected')).not.toBeVisible();
+  });
+
+  test('Non-terminal workflow with unexpected SSE disconnection displays Disconnected, not Stream ended', async ({
+    page,
+    request,
+  }) => {
+    // Intercept EventSource instantiation to capture the active instance
+    await page.addInitScript(() => {
+      const OrigEventSource = window.EventSource;
+      (window as any).__lastEventSource = null;
+      window.EventSource = class extends OrigEventSource {
+        constructor(url: string | URL, eventSourceInitDict?: EventSourceInit) {
+          super(url, eventSourceInitDict);
+          (window as any).__lastEventSource = this;
+        }
+      };
+    });
+
+    // 1. Generate unique test entities
+    const randomSuffix = Math.floor(100000 + Math.random() * 900000).toString();
+    const orderId = `ORD-${randomSuffix}`;
+    const paymentId = `PAY-${randomSuffix}`;
+
+    // 2. Seed mock payment and mock order services
+    await request.post('http://127.0.0.1:8010/test-control/seed', {
+      data: {
+        payment_id: paymentId,
+        amount: 60.0,
+        currency: 'USD',
+        status: 'captured',
+      },
+    });
+
+    await request.post('http://127.0.0.1:8011/test-control/seed', {
+      data: {
+        order_id: orderId,
+        payment_id: paymentId,
+        amount: 60.0,
+        currency: 'USD',
+        status: 'delivered',
+      },
+    });
+
+    // 3. Inject fault so workflow pauses at NEEDS_ATTENTION (non-terminal state)
+    await request.post('http://127.0.0.1:8011/test-control/fault', {
+      data: { fault_type: 'internal-error' },
+    });
+
+    // 4. Submit workflow
+    await page.goto('/');
+    const promptInput = page.locator('textarea');
+    await promptInput.fill(`Please refund order ${orderId} and update its status to refunded`);
+    const submitBtn = page.getByRole('button', { name: 'Run Workflow' });
+    await submitBtn.click();
+
+    // 5. Navigate to WorkflowDetail and wait for non-terminal NEEDS_ATTENTION status
+    await expect(page.getByText('Back to Workflows')).toBeVisible({ timeout: 15000 });
+    const attentionBadge = page.locator('span', { hasText: /^NEEDS_ATTENTION$/ });
+    await expect(attentionBadge).toBeVisible({ timeout: 20000 });
+
+    // 6. Verify SSE connection was active
+    await expect(page.getByText(/Live SSE|Connecting/)).toBeVisible();
+
+    // 7. Induce unexpected SSE closure on non-terminal workflow
+    await page.evaluate(() => {
+      const es = (window as any).__lastEventSource;
+      if (es) {
+        es.close();
+        es.dispatchEvent(new Event('error'));
+      }
+    });
+
+    // 8. Assert non-terminal workflow displays 'Disconnected', never 'Stream ended'
+    await expect(page.getByText('Disconnected')).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('Stream ended')).not.toBeVisible();
   });
 });

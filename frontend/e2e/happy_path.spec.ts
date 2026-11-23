@@ -81,5 +81,9 @@ test.describe('OutcomeProof Happy Path E2E', () => {
     const claimsTabBtn = page.getByRole('button', { name: /Claims vs Independent Evidence/ });
     await claimsTabBtn.click();
     await expect(page.getByText('SUPPORTED').first()).toBeVisible();
+
+    // 11. Verify terminal SSE connection status displays 'Stream ended', not 'Disconnected'
+    await expect(page.getByText('Stream ended')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Disconnected')).not.toBeVisible();
   });
 });
