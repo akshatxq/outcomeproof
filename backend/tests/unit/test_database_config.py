@@ -16,8 +16,8 @@ def test_default_database_configuration():
     assert "outcomeproof" in settings.DATABASE_URL
     assert "outcomeproof_test" in settings.TEST_DATABASE_URL
     assert settings.DATABASE_URL != settings.TEST_DATABASE_URL
-    assert "5432" in settings.DATABASE_URL
-    assert "5432" in settings.TEST_DATABASE_URL
+    assert "15432" in settings.DATABASE_URL
+    assert "15432" in settings.TEST_DATABASE_URL
 
 
 def test_custom_database_urls():
@@ -35,7 +35,7 @@ def test_custom_database_urls():
 
 def test_database_url_and_test_database_url_must_be_distinct():
     """Verify settings rejects identical URLs to prevent wiping dev or prod."""
-    same_url = "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof"
+    same_url = "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof"
     with pytest.raises(ValidationError) as exc_info:
         Settings(DATABASE_URL=same_url, TEST_DATABASE_URL=same_url)
 

@@ -21,7 +21,7 @@ FRONTEND_CHECK_URL="${FRONTEND_CHECK_URL:-http://127.0.0.1:${FRONTEND_PORT}/}"
 ENABLE_MOCK_TEST_ENDPOINTS="${ENABLE_MOCK_TEST_ENDPOINTS:-false}"
 export ENABLE_MOCK_TEST_ENDPOINTS
 
-DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof}"
+DATABASE_URL="${DATABASE_URL:-postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof}"
 export DATABASE_URL
 export MOCK_PAYMENT_URL="http://127.0.0.1:${PAYMENT_PORT}"
 export MOCK_ORDER_URL="http://127.0.0.1:${ORDER_PORT}"
@@ -167,7 +167,7 @@ import os
 from sqlalchemy import create_engine
 import app.db.models
 from app.db.base import Base
-url = os.environ.get('DATABASE_URL', 'postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof')
+url = os.environ.get('DATABASE_URL', 'postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof')
 try:
     engine = create_engine(url)
     Base.metadata.create_all(bind=engine)

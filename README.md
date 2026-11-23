@@ -128,9 +128,9 @@ Ensure `.env` contains:
 ENVIRONMENT=development
 LOG_LEVEL=INFO
 
-# Application and Test Databases (Port 5432)
-DATABASE_URL=postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof
-TEST_DATABASE_URL=postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof_test
+# Application and Test Databases (Port 15432)
+DATABASE_URL=postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof
+TEST_DATABASE_URL=postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof_test
 
 # Mock Services
 MOCK_PAYMENT_URL=http://localhost:8010
@@ -153,7 +153,7 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ### 3. Start PostgreSQL with Docker
 
 ```bash
-# Launch PostgreSQL container on 127.0.0.1:5432
+# Launch PostgreSQL container on 127.0.0.1:15432
 docker compose up -d postgres
 
 # Check container health status

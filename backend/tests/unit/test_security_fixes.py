@@ -53,8 +53,9 @@ def test_docker_compose_loopback_postgres():
     compose_path = Path(__file__).resolve().parents[3] / "docker-compose.yml"
     assert compose_path.exists(), "docker-compose.yml not found"
     content = compose_path.read_text(encoding="utf-8")
-    assert "127.0.0.1:5432:5432" in content
+    assert "127.0.0.1:15432:5432" in content
     assert '  - "5432:5432"' not in content
+    assert '  - "15432:5432"' not in content
 
 
 def test_production_settings_validation():

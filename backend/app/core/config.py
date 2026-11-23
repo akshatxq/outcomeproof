@@ -19,10 +19,10 @@ class Settings(BaseSettings):
 
     # PostgreSQL Database URL
     DATABASE_URL: str = (
-        "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof"
+        "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof"
     )
     TEST_DATABASE_URL: str = (
-        "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:5432/outcomeproof_test"
+        "postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof_test"
     )
 
     # Mock Service URLs

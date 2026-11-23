@@ -27,3 +27,7 @@ coverage/
 .tmp/
 *.sqlite3
 *.db
+
+
+# Frontend test results
+frontend/test-results/
