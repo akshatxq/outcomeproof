@@ -61,21 +61,46 @@ class RefundOperationSpec:
         client: httpx.AsyncClient,
     ) -> Optional[Dict[str, Any]]:
         """Reconciliation: Queries refunds, filters baseline IDs, matches reference."""
+        # Invariant: Reconciliation is strictly forbidden without a valid captured baseline
+        if (
+            not op.baseline_snapshot
+            or not isinstance(op.baseline_snapshot, dict)
+            or "refund_ids" not in op.baseline_snapshot
+            or not isinstance(op.baseline_snapshot["refund_ids"], list)
+        ):
+            return None
+
+        baseline_ids = set()
+        for rid in op.baseline_snapshot["refund_ids"]:
+            if not isinstance(rid, str) or not rid.strip():
+                return None
+            if rid in baseline_ids:
+                return None
+            baseline_ids.add(rid)
+
         payment_id = op.arguments["payment_id"]
-        resp = await client.get(f"{self.payment_api_url}/payments/{payment_id}/refunds")
+        try:
+            resp = await client.get(f"{self.payment_api_url}/payments/{payment_id}/refunds")
+        except (httpx.TimeoutException, httpx.RequestError):
+            return None
+
         if resp.status_code != 200:
             return None
 
-        refunds = resp.json()
-        baseline_ids = set()
-        if op.baseline_snapshot and "refund_ids" in op.baseline_snapshot:
-            baseline_ids = set(op.baseline_snapshot["refund_ids"])
+        try:
+            refunds = resp.json()
+        except (ValueError, TypeError):
+            return None
+
+        if not isinstance(refunds, list):
+            return None
 
         # Invariant: Permanently exclude pre-existing baseline refunds
         candidate_refunds = [
             r
             for r in refunds
-            if r["refund_id"] not in baseline_ids
+            if isinstance(r, dict)
+            and r.get("refund_id") not in baseline_ids
             and r.get("external_reference") == op.external_reference
             and r.get("amount") == op.arguments["amount"]
             and r.get("currency") == op.arguments["currency"]

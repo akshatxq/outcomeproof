@@ -32,7 +32,11 @@ class VerificationEngine:
         spec = registry.get_spec(op.operation_type)
 
         # 1. External readback outside database transaction
-        if op.execution_status != ExecutionStatus.SUCCEEDED:
+        if op.execution_status == ExecutionStatus.PENDING:
+            status = VerificationStatus.NOT_CHECKED
+            observed_state = {"info": "Operation execution pending or not attempted"}
+            evidence_ref = ""
+        elif op.execution_status != ExecutionStatus.SUCCEEDED:
             status = VerificationStatus.UNRESOLVED
             observed_state = {"error": "Execution incomplete or failed"}
             evidence_ref = ""
@@ -91,7 +95,11 @@ class VerificationEngine:
         # 1. Non-transactional external readbacks
         sweep_results: List[Tuple[Operation, VerificationStatus, dict, str]] = []
         for op in operations:
-            if op.execution_status != ExecutionStatus.SUCCEEDED:
+            if op.execution_status == ExecutionStatus.PENDING:
+                status = VerificationStatus.NOT_CHECKED
+                observed_state = {"info": "Operation blocked or not executed"}
+                evidence_ref = ""
+            elif op.execution_status != ExecutionStatus.SUCCEEDED:
                 status = VerificationStatus.UNRESOLVED
                 observed_state = {"error": "Execution incomplete or failed"}
                 evidence_ref = ""

@@ -7,6 +7,8 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.core.errors import SimulatedCrash
+from app.db.base import utc_now
+from app.db.models.audit import AuditEvent
 from app.db.models.enums import ExecutionStatus, VerificationStatus, WorkflowStatus
 from app.db.models.workflow import Workflow
 from app.execution.executor import OperationExecutor
@@ -60,6 +62,39 @@ class WorkflowRunner:
                 if op.verification_status == VerificationStatus.VERIFIED:
                     continue
 
+                # Prerequisite check: A dependent operation must execute only if
+                # its immediate prerequisite has both SUCCEEDED and been VERIFIED.
+                if idx > 0:
+                    prior_op = operations[idx - 1]
+                    if (
+                        prior_op.execution_status != ExecutionStatus.SUCCEEDED
+                        or prior_op.verification_status != VerificationStatus.VERIFIED
+                    ):
+                        # Block current and subsequent operations immediately
+                        db.query(Workflow.id).filter_by(id=workflow_id).with_for_update().first()
+                        block_event = AuditEvent(
+                            workflow_id=workflow_id,
+                            event_type="operation_blocked",
+                            details={
+                                "operation_alias": op.operation_alias,
+                                "step_key": op.step_key,
+                                "prerequisite_step": prior_op.step_key,
+                                "prerequisite_execution_status": prior_op.execution_status.value,
+                                "prerequisite_verification_status": (
+                                    prior_op.verification_status.value
+                                ),
+                                "reason": (
+                                    f"Prerequisite step '{prior_op.step_key}' is not verified "
+                                    f"(execution_status={prior_op.execution_status.value}, "
+                                    f"verification_status={prior_op.verification_status.value})."
+                                ),
+                            },
+                            created_at=utc_now(),
+                        )
+                        db.add(block_event)
+                        db.commit()
+                        break
+
                 # Failpoint 5: after_verification_before_next_step
                 # If a prior step was already verified, check failpoint before starting next step
                 if (
@@ -93,7 +128,12 @@ class WorkflowRunner:
                         if obs["execution_status"] == ExecutionStatus.SUCCEEDED.value
                         else "failed"
                     ),
-                    "reason": f"Observed execution outcome: {obs['execution_status']}",
+                    "reason": (
+                        "Operation blocked: prerequisite step not satisfied "
+                        "(execution never started)"
+                        if obs["execution_status"] == ExecutionStatus.PENDING.value
+                        else f"Observed execution outcome: {obs['execution_status']}"
+                    ),
                 }
                 for obs in observations["execution_observations"]
             ]

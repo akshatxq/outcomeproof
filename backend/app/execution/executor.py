@@ -40,10 +40,38 @@ class OperationExecutor:
         # Capture pre-call baseline for refunds
         if op.operation_type == "refund_payment" and not op.baseline_snapshot:
             payment_id = op.arguments["payment_id"]
-            resp = await client.get(
-                f"{RefundOperationSpec().payment_api_url}/payments/{payment_id}/refunds"
-            )
-            existing_ids = [r["refund_id"] for r in resp.json()] if resp.status_code == 200 else []
+            try:
+                resp = await client.get(
+                    f"{RefundOperationSpec().payment_api_url}/payments/{payment_id}/refunds",
+                    timeout=5.0,
+                )
+            except (httpx.TimeoutException, httpx.RequestError):
+                return False
+
+            if resp.status_code != 200:
+                return False
+
+            try:
+                refund_data = resp.json()
+            except (ValueError, TypeError):
+                return False
+
+            if not isinstance(refund_data, list):
+                return False
+
+            existing_ids = []
+            seen_ids = set()
+            for r in refund_data:
+                if not isinstance(r, dict):
+                    return False
+                refund_id = r.get("refund_id")
+                if not refund_id or not isinstance(refund_id, str) or not refund_id.strip():
+                    return False
+                if refund_id in seen_ids:
+                    return False
+                seen_ids.add(refund_id)
+                existing_ids.append(refund_id)
+
             op.baseline_snapshot = {"refund_ids": existing_ids}
             db.commit()
 
@@ -64,7 +92,26 @@ class OperationExecutor:
         spec = registry.get_spec(op.operation_type)
 
         # 2. Prepare baseline snapshot in a short transaction
-        await OperationExecutor.prepare_preconditions_and_baseline(db, op, client)
+        preconditions_met = await OperationExecutor.prepare_preconditions_and_baseline(
+            db, op, client
+        )
+        if not preconditions_met:
+            db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
+            op.execution_status = ExecutionStatus.FAILED
+            finish_event = AuditEvent(
+                workflow_id=op.workflow_id,
+                event_type="operation_executed",
+                details={
+                    "operation_alias": op.operation_alias,
+                    "step_key": op.step_key,
+                    "execution_status": ExecutionStatus.FAILED.value,
+                    "outcome": "precondition_failed",
+                },
+                created_at=utc_now(),
+            )
+            db.add(finish_event)
+            db.commit()
+            return
 
         # 3. Mark operation IN_PROGRESS under workflow row lock
         db.query(Workflow.id).filter_by(id=op.workflow_id).with_for_update().first()
