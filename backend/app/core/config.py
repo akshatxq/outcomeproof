@@ -1,10 +1,15 @@
 """Application core configuration."""
 
 from enum import Enum
+from pathlib import Path
 from typing import List, Optional, Union
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Absolute path to repository root (4 levels up from this file: core -> app -> backend -> root)
+ROOT_DIR = Path(__file__).resolve().parents[3]
+ROOT_ENV_FILE = ROOT_DIR / ".env"
 
 
 class EnvironmentType(str, Enum):
@@ -113,7 +118,7 @@ class Settings(BaseSettings):
         return self
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=ROOT_ENV_FILE,
         env_file_encoding="utf-8",
         extra="ignore",
     )

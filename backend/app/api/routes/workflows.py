@@ -161,11 +161,30 @@ async def create_workflow(
         )
 
     # 2. Planning phase OUTSIDE database transaction
-    adapter = (
-        ReplayLLMAdapter()
-        if settings.DEFAULT_EXECUTION_MODE == "REPLAY" or not settings.GEMINI_API_KEY
-        else GeminiLLMAdapter(api_key=settings.GEMINI_API_KEY, model_id=settings.GEMINI_MODEL_ID)
-    )
+    mode = (settings.DEFAULT_EXECUTION_MODE or "").strip().upper()
+    if mode == "LIVE":
+        if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=(
+                    "Configuration error: DEFAULT_EXECUTION_MODE is set to 'LIVE' "
+                    "but GEMINI_API_KEY is not configured."
+                ),
+            )
+        adapter = GeminiLLMAdapter(
+            api_key=settings.GEMINI_API_KEY,
+            model_id=settings.GEMINI_MODEL_ID,
+        )
+    elif mode == "REPLAY":
+        adapter = ReplayLLMAdapter()
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=(
+                f"Configuration error: Unsupported DEFAULT_EXECUTION_MODE "
+                f"'{settings.DEFAULT_EXECUTION_MODE}'. Supported modes: 'LIVE', 'REPLAY'."
+            ),
+        )
 
     llm_resp = await adapter.extract_intent(payload.prompt)
     if llm_resp.status != "success":

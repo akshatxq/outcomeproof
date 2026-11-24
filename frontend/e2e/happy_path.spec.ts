@@ -55,6 +55,10 @@ test.describe('OutcomeProof Happy Path E2E', () => {
     await expect(page.getByText('Back to Workflows')).toBeVisible({ timeout: 15000 });
     await expect(page.getByRole('heading', { name: new RegExp(orderId) })).toBeVisible();
 
+    // Verify provider/model badge is rendered accurately
+    await expect(page.getByTestId('provider-model-badge')).toBeVisible();
+    await expect(page.getByText('REPLAY · Deterministic')).toBeVisible();
+
     // 6. Verify SSE connection is active
     await expect(page.getByText(/Live SSE|Connecting/)).toBeVisible();
 

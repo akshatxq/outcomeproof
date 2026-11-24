@@ -225,6 +225,7 @@ def live_stack():
     env_base["MOCK_PAYMENT_URL"] = f"http://127.0.0.1:{payment_port}"
     env_base["MOCK_ORDER_URL"] = f"http://127.0.0.1:{order_port}"
     env_base["ENABLE_MOCK_TEST_ENDPOINTS"] = "true"
+    env_base["DEFAULT_EXECUTION_MODE"] = "REPLAY"
 
     # 1. Start Mock Payment API
     p_proc = subprocess.Popen(

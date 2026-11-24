@@ -37,6 +37,39 @@ const SSE_INDICATORS: Record<SSEConnectionStatus, { color: string; label: string
   closed: { color: '#94a3b8', label: 'Disconnected' },
 };
 
+const getProviderBadge = (modelId: string) => {
+  const normalized = (modelId || '').toLowerCase().trim();
+  if (normalized === 'google' || normalized.includes('gemini')) {
+    const detail =
+      normalized.includes('gemini') && normalized !== 'gemini'
+        ? `LIVE · Gemini (${modelId})`
+        : 'LIVE · Gemini';
+    return {
+      label: detail,
+      bg: '#eff6ff',
+      text: '#1d4ed8',
+      border: '#bfdbfe',
+      dot: '#2563eb',
+    };
+  }
+  if (normalized === 'replay') {
+    return {
+      label: 'REPLAY · Deterministic',
+      bg: '#f8fafc',
+      text: '#475569',
+      border: '#cbd5e1',
+      dot: '#64748b',
+    };
+  }
+  return {
+    label: modelId ? `MODEL · ${modelId}` : 'UNKNOWN MODEL',
+    bg: '#f8fafc',
+    text: '#475569',
+    border: '#cbd5e1',
+    dot: '#64748b',
+  };
+};
+
 export const WorkflowDetail: React.FC<WorkflowDetailProps> = ({ workflowId, onBack }) => {
   const [workflow, setWorkflow] = useState<WorkflowDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -152,6 +185,7 @@ export const WorkflowDetail: React.FC<WorkflowDetailProps> = ({ workflowId, onBa
   }
 
   const sColor = STATUS_COLORS[workflow.workflow_status] || { bg: '#f1f5f9', text: '#475569', border: '#cbd5e1' };
+  const modelBadge = getProviderBadge(workflow.model_id);
   const canResume = workflow.workflow_status === 'NEEDS_ATTENTION';
   const isWorkflowTerminal =
     isTerminal || workflow.workflow_status === 'COMPLETED' || workflow.workflow_status === 'FAILED';
@@ -196,11 +230,38 @@ export const WorkflowDetail: React.FC<WorkflowDetailProps> = ({ workflowId, onBa
               {workflow.user_task}
             </h1>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: 'monospace', marginTop: '4px' }}>
-              ID: {workflow.id} &bull; Intent: {workflow.intent || '—'} &bull; Lease Gen: {workflow.lease_generation}
+              ID: {workflow.id} &bull; Intent: {workflow.intent || '—'} &bull; Provider: {workflow.model_id} &bull; Lease Gen: {workflow.lease_generation}
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* LLM Provider / Model Badge */}
+            <div
+              data-testid="provider-model-badge"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                padding: '4px 10px',
+                borderRadius: 'var(--radius-sm)',
+                backgroundColor: modelBadge.bg,
+                color: modelBadge.text,
+                border: `1px solid ${modelBadge.border}`,
+              }}
+            >
+              <span
+                style={{
+                  width: '6px',
+                  height: '6px',
+                  borderRadius: '50%',
+                  backgroundColor: modelBadge.dot,
+                }}
+              />
+              <span>{modelBadge.label}</span>
+            </div>
+
             {/* SSE Connection Pill */}
             <div
               style={{

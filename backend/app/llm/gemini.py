@@ -20,16 +20,19 @@ from app.llm.prompts.intent_v1 import (
 logger = logging.getLogger("outcomeproof.llm.gemini")
 
 
+_UNSET = object()
+
+
 class GeminiLLMAdapter:
     """Invokes Google Gemini API with bounded retries for transient failures."""
 
     def __init__(
         self,
-        api_key: Optional[str] = None,
+        api_key: Optional[str] = _UNSET,  # type: ignore[assignment]
         model_id: Optional[str] = None,
         max_retries: int = 3,
     ):
-        self.api_key = api_key or settings.GEMINI_API_KEY
+        self.api_key = settings.GEMINI_API_KEY if api_key is _UNSET else api_key
         self.model_id = model_id or settings.GEMINI_MODEL_ID
         self.prompt_version = PROMPT_VERSION
         self.max_retries = max_retries

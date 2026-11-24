@@ -16,8 +16,13 @@ from sqlalchemy.orm import Session, sessionmaker
 # Ensure backend directory is in sys.path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-# Explicitly enable test endpoints for in-process test fixtures
+# Explicitly enable test endpoints and deterministic REPLAY mode for test fixtures
 os.environ.setdefault("ENABLE_MOCK_TEST_ENDPOINTS", "true")
+os.environ["DEFAULT_EXECUTION_MODE"] = "REPLAY"
+
+from app.core.config import settings
+
+settings.DEFAULT_EXECUTION_MODE = "REPLAY"
 
 from app.db.base import Base
 from app.mock_services.order.app import order_app

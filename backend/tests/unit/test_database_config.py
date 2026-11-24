@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-from app.core.config import Settings
+from app.core.config import ROOT_ENV_FILE, Settings
 from migrations.env import get_url
 
 
@@ -75,3 +75,21 @@ def test_migration_url_precedence_settings_fallback():
                 "postgresql+psycopg://app_user:app_pw@localhost:5432/app_db"
             )
             assert get_url() == "postgresql+psycopg://app_user:app_pw@localhost:5432/app_db"
+
+
+def test_root_env_resolution_from_backend_directory():
+    """Verify Settings resolves root .env even when CWD is changed to backend directory."""
+    original_cwd = os.getcwd()
+    backend_dir = (
+        os.path.join(original_cwd, "backend")
+        if not original_cwd.endswith("backend")
+        else original_cwd
+    )
+    try:
+        os.chdir(backend_dir)
+        settings = Settings()
+        assert ROOT_ENV_FILE.exists(), f"Root .env file not found at {ROOT_ENV_FILE}"
+        assert Settings.model_config["env_file"] == ROOT_ENV_FILE
+        assert settings.ENVIRONMENT is not None
+    finally:
+        os.chdir(original_cwd)

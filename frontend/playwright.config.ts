@@ -30,6 +30,7 @@ export default defineConfig({
     timeout: 30000,
     env: {
       ENABLE_MOCK_TEST_ENDPOINTS: 'true',
+      DEFAULT_EXECUTION_MODE: 'REPLAY',
       DATABASE_URL:
         process.env.TEST_DATABASE_URL ||
         'postgresql+psycopg://outcomeproof:outcomeproof_dev_pw@localhost:15432/outcomeproof_test',
