@@ -71,7 +71,7 @@ backend/tests/
 - **SSE Event Streaming (`test_api_and_sse.py`):** Verifies Server-Sent Events emitted by the backend, testing connection establishment, state broadcasts, and event replay using `Last-Event-ID`.
 
 ### C. Failure & Crash Recovery Testing (8 Tests)
-In [`backend/tests/recovery/test_crash_recovery.py`](file:///Users/akshat_singh/Desktop/outcomeproof/backend/tests/recovery/test_crash_recovery.py), seven named failpoints simulate process crashes and network partitions:
+In [`backend/tests/recovery/test_crash_recovery.py`](../../backend/tests/recovery/test_crash_recovery.py), seven named failpoints simulate process crashes and network partitions:
 1. `FAIL_BEFORE_PAYMENT`: Worker crashes immediately prior to dispatching payment refund.
 2. `FAIL_DURING_PAYMENT`: Payment gateway drops connection mid-transaction.
 3. `FAIL_AFTER_PAYMENT`: Worker crashes after payment refund succeeds but before recording state in PostgreSQL.
