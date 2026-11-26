@@ -19,6 +19,24 @@ Autonomous AI agents executing real-world business actions face a fundamental di
 
 ---
 
+## Application Preview
+
+### Completed Workflow
+
+![OutcomeProof completed workflow](docs/images/01-workflow-overview.png)
+
+### Execution and Verification
+
+![Operations execution](docs/images/02-operations-execution.png)
+
+![Independent verification](docs/images/03-independent-verification.png)
+
+### Audit Trail
+
+![Workflow audit trail](docs/images/04-audit-trail.png)
+
+
+
 ## 2. Architecture & Workflow Lifecycle
 
 ### Workflow Lifecycle State Machine
@@ -232,7 +250,20 @@ cd ..
 
 ---
 
-## 8. Interactive Demo Scenarios
+## 8. Documentation Index
+
+Comprehensive technical documentation, audit reports, and demonstration guides are organized in the `docs/` directory:
+
+* **Architecture & System Design:** [`docs/architecture.md`](docs/architecture.md) — Dual-engine lifecycle, component breakdown, state machines, and Mermaid architecture diagrams.
+* **Test Verification Report:** [`docs/testing/test-report.md`](docs/testing/test-report.md) — Results and analysis across 140 backend tests, Playwright E2E suite, static checks, and coverage notes.
+* **Founder Demonstration Script:** [`docs/demo/demo-script.md`](docs/demo/demo-script.md) — Step-by-step walkthrough, canonical prompt instructions, and talking points for executive technical demos.
+* **Technical Implementation Guide:** [`docs/technical/implementation-guide.md`](docs/technical/implementation-guide.md) — Deep dive into distributed reliability invariants, CAS lease fencing, and interview Q&A.
+* **Known Limitations & Scope:** [`docs/technical/known-limitations.md`](docs/technical/known-limitations.md) — Transparent inventory of implemented, demonstrated, mocked, and deferred components.
+* **Founder Meeting Checklist:** [`docs/presentation/founder-meeting-checklist.md`](docs/presentation/founder-meeting-checklist.md) — Pre-flight sanity checks and 10-minute presentation narrative roadmap.
+
+---
+
+## 9. Interactive Demo Scenarios
 
 The dashboard (`http://localhost:5173`) exposes four core verification scenarios:
 
@@ -254,7 +285,7 @@ The dashboard (`http://localhost:5173`) exposes four core verification scenarios
 
 ---
 
-## 9. Security Boundaries & Known Limitations
+## 10. Security Boundaries & Known Limitations
 
 * **Database Isolation:** PostgreSQL is required for concurrency, lease fencing, and crash recovery. Tests strictly target `outcomeproof_test`; development runs against `outcomeproof`.
 * **In-Memory Mock State:** Mock Payment (8010) and Mock Order (8011) APIs store transactions in process memory. Restarting either mock service resets its store to clean seed state.

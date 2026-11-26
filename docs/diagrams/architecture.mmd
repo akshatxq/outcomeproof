@@ -1,0 +1,81 @@
+graph TB
+    subgraph Client["Frontend Layer (React 18 + Vite)"]
+        UI["React Web Dashboard\n(http://127.0.0.1:5173)"]
+        SSE_Client["SSE Event Listener\n(Last-Event-ID Replay)"]
+    end
+
+    subgraph API["FastAPI Backend Layer (Port 8000)"]
+        Routes["REST Endpoints\n(/api/workflows)"]
+        SSE_Route["SSE Event Stream\n(/api/workflows/{id}/events)"]
+        Validator["Intent Validator\n(Pydantic Strict Validation)"]
+        Planner["Deterministic Operation Planner\n(Hydrates Order State & Synthesizes Steps)"]
+    end
+
+    subgraph LLM["LLM Integration Layer"]
+        AdapterSelector{"DEFAULT_EXECUTION_MODE"}
+        GeminiAdapter["GeminiLLMAdapter\n(google-genai SDK)\nmodel: gemini-3.5-flash-lite"]
+        ReplayAdapter["ReplayLLMAdapter\n(Deterministic Golden Traces)"]
+        GeminiCloud["Google Gemini API\n(Live Cloud Service)"]
+    end
+
+    subgraph DB["PostgreSQL 16 Storage (Port 15432)"]
+        T_Workflows[("workflows")]
+        T_Operations[("operations")]
+        T_Attempts[("operation_attempts")]
+        T_Claims[("agent_claims")]
+        T_Verification[("verification_results")]
+        T_Audit[("audit_events")]
+        T_Idemp[("client_idempotency")]
+        T_LLM[("llm_calls (Schema Present)")]
+    end
+
+    subgraph Worker["Background Worker Daemon"]
+        QueuePoller["Job Poller\n(SELECT FOR UPDATE SKIP LOCKED)"]
+        LeaseManager["Lease Fencing Manager\n(CAS lease_generation increment)"]
+        Heartbeat["Background Heartbeat Thread\n(15s Lease / 5s Interval)"]
+        Executor["Operation Executor\n(Stable Idempotency & Bounded Retries)"]
+        Verifier["Independent Verification Engine\n(Direct Oracle Readback)"]
+        ClaimChecker["Deterministic Claim Checker\n(Reconciles Claim vs Observed Evidence)"]
+    end
+
+    subgraph External["External Mock Services"]
+        MockPayment["Mock Payment Gateway (Port 8010)\n(/v1/payments, /v1/refunds)"]
+        MockOrder["Mock Order System (Port 8011)\n(/v1/orders/{id})"]
+    end
+
+    %% Client to API
+    UI -->|"POST /api/workflows\n(Idempotency-Key Header)"| Routes
+    UI -->|"GET /api/workflows/{id}"| Routes
+    SSE_Route -.->|"Server-Sent Events Stream"| SSE_Client
+
+    %% Route to LLM
+    Routes --> AdapterSelector
+    AdapterSelector -->|"LIVE Mode"| GeminiAdapter
+    AdapterSelector -->|"REPLAY Mode"| ReplayAdapter
+    GeminiAdapter -->|"Outbound REST/gRPC"| GeminiCloud
+
+    %% Route to Planning & DB
+    Routes -->|"Structured JSON"| Validator
+    Validator -->|"Validated Intent"| Planner
+    Planner -->|"Preflight Hydration Query"| MockOrder
+    Routes -->|"Atomic Transaction\n(Workflow + Operations + Audit + Idemp)"| DB
+
+    %% Worker Execution
+    QueuePoller -->|"Claim Next Job"| T_Workflows
+    LeaseManager -->|"CAS Fencing Update"| T_Workflows
+    Heartbeat -->|"Renew Lease"| T_Workflows
+    QueuePoller --> Executor
+
+    %% Executor to External
+    Executor -->|"POST /v1/refunds\n(X-Idempotency-Key)"| MockPayment
+    Executor -->|"PATCH /v1/orders/{id}\n(X-Idempotency-Key)"| MockOrder
+    Executor -->|"Record Attempt & Claim"| T_Attempts
+    Executor -->|"Record Claim"| T_Claims
+
+    %% Verification Engine
+    Verifier -->|"Direct Read: GET /v1/payments/{id}"| MockPayment
+    Verifier -->|"Direct Read: GET /v1/orders/{id}"| MockOrder
+    Verifier -->|"Persist Evidence"| T_Verification
+    Verifier --> ClaimChecker
+    ClaimChecker -->|"Final Status Transition\n(COMPLETED / FAILED / NEEDS_ATTENTION)"| T_Workflows
+    ClaimChecker -->|"Append Audit Record"| T_Audit

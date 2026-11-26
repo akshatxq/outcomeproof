@@ -39,13 +39,9 @@ const SSE_INDICATORS: Record<SSEConnectionStatus, { color: string; label: string
 
 const getProviderBadge = (modelId: string) => {
   const normalized = (modelId || '').toLowerCase().trim();
-  if (normalized === 'google' || normalized.includes('gemini')) {
-    const detail =
-      normalized.includes('gemini') && normalized !== 'gemini'
-        ? `LIVE · Gemini (${modelId})`
-        : 'LIVE · Gemini';
+  if (normalized === 'google' || normalized.includes('gemini') || normalized === 'live') {
     return {
-      label: detail,
+      label: 'LIVE',
       bg: '#eff6ff',
       text: '#1d4ed8',
       border: '#bfdbfe',
@@ -62,7 +58,7 @@ const getProviderBadge = (modelId: string) => {
     };
   }
   return {
-    label: modelId ? `MODEL · ${modelId}` : 'UNKNOWN MODEL',
+    label: modelId ? modelId.toUpperCase() : 'STANDARD',
     bg: '#f8fafc',
     text: '#475569',
     border: '#cbd5e1',
@@ -235,7 +231,7 @@ export const WorkflowDetail: React.FC<WorkflowDetailProps> = ({ workflowId, onBa
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {/* LLM Provider / Model Badge */}
+            {/* Execution Mode Badge */}
             <div
               data-testid="provider-model-badge"
               style={{
